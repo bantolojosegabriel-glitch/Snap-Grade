@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="SnapGrade" />
+  <title>SnapGrade — Free Bubble Sheet Grader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* Smooth tab transitions */
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.active {
+      display: block;
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Custom scrollbar for desktop polish */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* Range slider styling */
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+
+    /* Canvas wrapper ensures touch dragging works smoothly without scrolling the page */
+    #cornerCanvas {
+      touch-action: none;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Printable Sheet exact CSS styling for screen preview & print */
+    .print-sheet-wrapper {
+      background: #ffffff;
+      color: #000000;
+      width: 100%;
+      max-width: 790px;
+      margin: 0 auto;
+      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.12);
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    @media print {
+      @page {
+        size: auto;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .tab-panel {
+        display: none !important;
+      }
+      #tab-sheet {
+        display: block !important;
+      }
+      .print-sheet-wrapper {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+      #printableSvg {
+        width: 100% !important;
+        height: auto !important;
+        max-height: 270mm !important;
+      }
+    }
+
+    /* Safe area bottom padding for mobile nav */
+    .pb-safe {
+      padding-bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bottom-nav-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (No alert()/confirm() ever used) -->
+  <div id="toastContainer" class="no-print fixed top-4 right-4 left-4 sm:left-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Confirmation Modal (Replaces confirm()) -->
+  <div id="confirmModal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200">
+      <h3 id="confirmTitle" class="text-lg font-bold text-slate-900 mb-2">Are you sure?</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 mb-6">This action cannot be undone.</p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="confirmCancelBtn" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Cancel</button>
+        <button id="confirmOkBtn" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header & Desktop Navigation -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <!-- Custom SVG Logo -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="4"/>
+            <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/>
+            <circle cx="15.5" cy="8.5" r="1.5"/>
+            <circle cx="8.5" cy="15.5" r="1.5"/>
+            <path d="M13 15.5l2 2 4-4" stroke="#a5b4fc" stroke-width="2.2"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold text-slate-900 leading-tight">SnapGrade</h1>
+          <p class="text-[11px] font-medium text-slate-500 leading-tight">Zero-Cost Local OMR</p>
+        </div>
+      </div>
+
+      <!-- Desktop Tabs -->
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+        <button data-tab="setup" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 bg-white text-indigo-600 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+          Answer Key
+        </button>
+        <button data-tab="sheet" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          Print Sheet
+        </button>
+        <button data-tab="scan" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Scan & Grade
+        </button>
+        <button data-tab="results" class="nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          Results
+          <span id="navResultsBadge" class="ml-0.5 px-1.5 py-0.5 text-[10px] rounded-full bg-indigo-100 text-indigo-700 font-bold">0</span>
+        </button>
+      </nav>
+
+      <!-- Active Quiz Quick Indicator -->
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          100% Local
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-safe md:pb-12">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: SETUP / ANSWER KEY                                           -->
+    <!-- =================================================================== -->
+    <section id="tab-setup" class="tab-panel active space-y-5">
+      <!-- Quiz Selector & Management Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Quiz Setup & Answer Key</h2>
+            <p class="text-sm text-slate-500">All quizzes and keys save automatically to this device.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="newQuizBtn" class="px-3.5 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              New Quiz
+            </button>
+            <button id="deleteQuizBtn" class="px-3 py-2 text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition" title="Delete current quiz">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Saved Quizzes Dropdown -->
+          <div>
+            <label for="quizSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Saved Quizzes</label>
+            <select id="quizSelect" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"></select>
+          </div>
+
+          <!-- Quiz Name -->
+          <div>
+            <label for="quizNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Quiz Name</label>
+            <input id="quizNameInput" type="text" placeholder="e.g., Math Quiz 1" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+          </div>
+
+          <!-- Question Count Selector (EXACTLY 5, 10, 15, 20, 25, 30, 40, or 50) -->
+          <div>
+            <label for="questionCountSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Question Count</label>
+            <select id="questionCountSelect" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+              <option value="5">5 Questions (A–E)</option>
+              <option value="10">10 Questions (A–E)</option>
+              <option value="15">15 Questions (A–E)</option>
+              <option value="20" selected>20 Questions (A–E)</option>
+              <option value="25">25 Questions (A–E)</option>
+              <option value="30">30 Questions (A–E)</option>
+              <option value="40">40 Questions (A–E)</option>
+              <option value="50">50 Questions (A–E)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Answer Key Grid Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Tap Bubbles to Set Answer Key</h3>
+            <p id="keyProgressText" class="text-xs font-medium text-slate-500 mt-0.5">0 of 20 answered</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="randomKeyBtn" class="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Fill Sample Key</button>
+            <button id="clearKeyBtn" class="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Clear All</button>
+          </div>
+        </div>
+
+        <!-- Bubbles Grid rendered dynamically -->
+        <div id="answerKeyGrid" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: PRINTABLE ANSWER SHEET                                       -->
+    <!-- =================================================================== -->
+    <section id="tab-sheet" class="tab-panel space-y-4">
+      <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Printable Answer Sheet</h2>
+          <p id="sheetSubtitle" class="text-sm text-slate-500">Matched to your quiz (20 Questions, A–E) with 4 corner markers for accurate scanning.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="downloadSvgBtn" class="px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            SVG
+          </button>
+          <button id="printSheetBtn" class="px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            Print / Save PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- The Printable SVG Sheet Container -->
+      <div class="print-sheet-wrapper">
+        <div id="printableSheetContainer" class="w-full flex justify-center"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: SCAN & GRADE                                                 -->
+    <!-- =================================================================== -->
+    <section id="tab-scan" class="tab-panel space-y-5">
+      <!-- Tips for Best Scans (Collapsible) -->
+      <details class="bg-indigo-50/70 border border-indigo-100 rounded-2xl overflow-hidden group">
+        <summary class="px-4 py-3.5 cursor-pointer flex items-center justify-between text-sm font-semibold text-indigo-900 select-none">
+          <span class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Tips for Best Scans
+          </span>
+          <svg class="w-4 h-4 text-indigo-500 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </summary>
+        <div class="px-4 pb-4 pt-1 text-xs sm:text-sm text-indigo-900/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-indigo-100/80">
+          <div class="flex items-start gap-2"><span class="font-bold text-indigo-600">1.</span><span><strong>Good lighting:</strong> Avoid harsh shadows across the paper. Bright, even light works best.</span></div>
+          <div class="flex items-start gap-2"><span class="font-bold text-indigo-600">2.</span><span><strong>Flat surface:</strong> Keep the printed sheet flat on a desk or table and hold your phone directly above it.</span></div>
+          <div class="flex items-start gap-2"><span class="font-bold text-indigo-600">3.</span><span><strong>Dark marks:</strong> Fill bubbles completely using dark pencil (#2) or black/blue pen.</span></div>
+          <div class="flex items-start gap-2"><span class="font-bold text-indigo-600">4.</span><span><strong>4 Corner Squares:</strong> Make sure all 4 black corner squares are visible. You can drag the corner dots if needed!</span></div>
+        </div>
+      </details>
+
+      <!-- Capture & Student Info Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Scan & Grade</h2>
+            <p id="scanQuizBanner" class="text-sm text-slate-500">Grading: <strong class="text-slate-800">Math Quiz 1</strong> (20 Questions, A–E)</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+          <div class="sm:col-span-5">
+            <label for="studentNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Student Name (Optional)</label>
+            <input id="studentNameInput" type="text" placeholder="e.g., Maria Santos" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="sm:col-span-7 flex flex-wrap gap-2.5">
+            <!-- Native Camera / File Upload (Works on almost 100% of phones) -->
+            <label class="flex-1 min-w-[160px] cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              Take Photo / Upload
+              <input id="photoFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+
+            <!-- Optional Live Camera Button -->
+            <button id="toggleLiveCamBtn" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              Live Camera
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Camera Preview Container -->
+        <div id="liveCamContainer" class="hidden mt-5 relative bg-black rounded-2xl overflow-hidden max-w-md mx-auto">
+          <video id="liveVideo" autoplay playsinline muted class="w-full h-auto block"></video>
+          <!-- Framing Guide Overlay -->
+          <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/80 rounded-xl flex items-center justify-center">
+            <span class="text-white/90 text-xs font-semibold bg-black/50 px-3 py-1 rounded-full">Align 4 black corner squares inside box</span>
+          </div>
+          <div class="p-3 bg-slate-900 flex items-center justify-center gap-3">
+            <button id="captureLiveBtn" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition">Capture Photo</button>
+            <button id="closeLiveCamBtn" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold rounded-xl transition">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Interactive Corner Alignment Canvas -->
+      <div id="alignmentCard" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">1. Align the 4 Corner Markers</h3>
+            <p id="autoDetectStatus" class="text-xs font-medium text-slate-500">Drag the 4 indigo handles onto the centers of the 4 black corner squares.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="autoDetectBtn" class="px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition">Auto-Detect</button>
+            <button id="gradeSheetBtn" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition">Grade Sheet</button>
+          </div>
+        </div>
+
+        <!-- Sensitivity / Darkness Slider -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <label for="sensitivitySlider" class="text-xs font-semibold text-slate-700 whitespace-nowrap">
+            Mark Sensitivity: <span id="sensitivityValue" class="text-indigo-600">42%</span>
+          </label>
+          <input id="sensitivitySlider" type="range" min="15" max="75" value="42" class="flex-1 h-2 bg-slate-200 rounded-lg cursor-pointer" />
+          <span class="text-[11px] text-slate-500">Lower = detects lighter pencil</span>
+        </div>
+
+        <!-- Interactive Canvas -->
+        <div class="bg-slate-900 rounded-xl p-2 flex justify-center overflow-hidden">
+          <canvas id="cornerCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Step 3: Graded Output, Visual Overlay & Manual Override -->
+      <div id="gradedCard" class="hidden space-y-5">
+        <!-- Score Banner -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div id="scoreBadge" class="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col items-center justify-center shrink-0">
+              <span id="scorePercentText" class="text-xl font-extrabold text-emerald-700 leading-none">90%</span>
+            </div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Detected Score</p>
+              <h3 id="scoreFractionText" class="text-2xl font-extrabold text-slate-900">18 / 20</h3>
+              <p id="scoreSummaryBreakdown" class="text-xs font-medium text-slate-500 mt-0.5">18 Correct • 2 Wrong • 0 Blank/Multi</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="saveResultBtn" class="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+              Save Result
+            </button>
+          </div>
+        </div>
+
+        <!-- Warped Visual Overlay + Manual Override List -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Warped Preview with Green/Red/Amber Highlights -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Scanned Overlay</h3>
+              <div class="flex items-center gap-2 text-[11px] font-semibold">
+                <span class="inline-flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Correct</span>
+                <span class="inline-flex items-center gap-1 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Wrong</span>
+                <span class="inline-flex items-center gap-1 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Blank/Multi</span>
+              </div>
+            </div>
+            <div class="bg-slate-100 rounded-xl overflow-hidden flex justify-center">
+              <canvas id="overlayCanvas" class="max-w-full h-auto block"></canvas>
+            </div>
+          </div>
+
+          <!-- Manual Override Answer Review -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-slate-900">Review & Manual Override</h3>
+              <p class="text-xs text-slate-500">Tap any bubble below to fix a misread mark before saving.</p>
+            </div>
+            <div id="overrideList" class="space-y-2 max-h-[520px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: RESULTS & CSV EXPORT                                         -->
+    <!-- =================================================================== -->
+    <section id="tab-results" class="tab-panel space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Results & Export</h2>
+          <p id="resultsQuizSubtitle" class="text-sm text-slate-500">Showing graded sheets for: <strong class="text-slate-800">Math Quiz 1</strong></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportCsvBtn" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary Stats Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Graded</p>
+          <p id="statTotal" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Average</p>
+          <p id="statAvg" class="text-2xl font-extrabold text-indigo-600 mt-1">—</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Highest</p>
+          <p id="statHigh" class="text-2xl font-extrabold text-emerald-600 mt-1">—</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Lowest</p>
+          <p id="statLow" class="text-2xl font-extrabold text-rose-600 mt-1">—</p>
+        </div>
+      </div>
+
+      <!-- Results Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th class="px-4 py-3">Student Name</th>
+                <th class="px-4 py-3">Score</th>
+                <th class="px-4 py-3">Percentage</th>
+                <th class="px-4 py-3 hidden sm:table-cell">Date / Time</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+        <div id="resultsEmptyState" class="py-12 px-4 text-center">
+          <p class="text-sm font-semibold text-slate-600">No graded sheets yet for this quiz.</p>
+          <p class="text-xs text-slate-400 mt-1">Go to the <strong>Scan & Grade</strong> tab to scan your first sheet.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="no-print md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30 bottom-nav-safe">
+    <div class="grid grid-cols-4 h-16">
+      <button data-tab="setup" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-indigo-600 font-semibold text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        Key
+      </button>
+      <button data-tab="sheet" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+        Sheet
+      </button>
+      <button data-tab="scan" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Scan
+      </button>
+      <button data-tab="results" class="nav-btn-mobile relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        Results
+        <span id="mobileResultsBadge" class="absolute top-1.5 right-[22%] px-1 min-w-[16px] h-4 text-[9px] leading-4 rounded-full bg-indigo-600 text-white font-bold text-center hidden">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    /*************************************************************************
+     * SNAPGRADE — 100% LOCAL OMR BUBBLE SHEET GRADER
+     * Single-source-of-truth geometry ensures the printed SVG sheet and the
+     * Canvas OMR scanner share EXACT normalized bubble coordinates.
+     *************************************************************************/
+
+    const CHOICES = ['A', 'B', 'C', 'D', 'E'];
+    const VALID_COUNTS = [5, 10, 15, 20, 25, 30, 40, 50];
+    const STORAGE_KEY = 'snapgrade_omr_state_v1';
+
+    // Default initial state
+    let state = {
+      activeQuizId: 'quiz-default',
+      quizzes: [
+        {
+          id: 'quiz-default',
+          name: 'Math Quiz 1',
+          questionCount: 20,
+          answerKey: Array(20).fill('').map((_, i) => CHOICES[i % 5]),
+          results: []
+        }
+      ]
+    };
+
+    // Runtime scanning state
+    let scanState = {
+      image: null,
+      scale: 1,
+      corners: [
+        { x: 0.1, y: 0.1 }, // TL
+        { x: 0.9, y: 0.1 }, // TR
+        { x: 0.9, y: 0.9 }, // BR
+        { x: 0.1, y: 0.9 }  // BL
+      ],
+      draggingIndex: -1,
+      warpedCanvas: null,
+      detectedAnswers: [], // array of 'A'|'B'|'C'|'D'|'E'|''|'MULTI'
+      bubbleDensities: [], // array of [dA, dB, dC, dD, dE]
+      liveStream: null
+    };
+
+    /*************************************************************************
+     * 1. SHARED OMR SHEET GEOMETRY (Used by BOTH Print SVG and OMR Scanner)
+     * Coordinate space is defined inside the 4 black fiducial corner marker
+     * CENTERS: (0,0) = Top-Left marker center, (W, H) = Bottom-Right center.
+     *************************************************************************/
+    function getSheetLayout(questionCount) {
+      const count = VALID_COUNTS.includes(Number(questionCount)) ? Number(questionCount) : 20;
+      const twoCols = count >= 30;
+      const cols = twoCols ? 2 : 1;
+      const rowsPerCol = Math.ceil(count / cols);
+
+      // Fixed logical canvas size for the warped OMR grid inside the 4 markers
+      const frameW = 700;
+      const rowHeight = count <= 15 ? 44 : count <= 25 ? 36 : count <= 30 ? 40 : count <= 40 ? 34 : 30;
+      const headerHeight = 60;
+      const footerPad = 36;
+      const frameH = Math.max(360, headerHeight + rowsPerCol * rowHeight + footerPad);
+
+      const bubbles = []; // Each item: { qIndex, col, row, choices: [{ label, cx, cy, r }] }
+      const bubbleR = count <= 25 ? 11.5 : count <= 40 ? 10 : 9;
+
+      for (let q = 0; q < count; q++) {
+        const col = Math.floor(q / rowsPerCol);
+        const row = q % rowsPerCol;
+        const cy = headerHeight + row * rowHeight + rowHeight / 2;
+
+        // Horizontal distribution inside frame
+        let startX, stepX;
+        if (!twoCols) {
+          startX = 215;
+          stepX = 76;
+        } else {
+          startX = col === 0 ? 110 : 445;
+          stepX = 48;
+        }
+
+        const choices = CHOICES.map((label, cIdx) => ({
+          label,
+          cx: startX + cIdx * stepX,
+          cy,
+          r: bubbleR
+        }));
+
+        bubbles.push({
+          qIndex: q,
+          col,
+          row,
+          numX: !twoCols ? 140 : (col === 0 ? 58 : 393),
+          numY: cy,
+          choices
+        });
+      }
+
+      return { count, twoCols, cols, rowsPerCol, frameW, frameH, headerHeight, rowHeight, bubbleR, bubbles };
+    }
+
+    /*************************************************************************
+     * 2. STORAGE & UTILITIES
+     *************************************************************************/
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.quizzes) && parsed.quizzes.length > 0) {
+            state = parsed;
+            if (!state.quizzes.some(q => q.id === state.activeQuizId)) {
+              state.activeQuizId = state.quizzes[0].id;
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load state:', err);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to save state:', err);
+      }
+      updateBadges();
+    }
+
+    function getActiveQuiz() {
+      return state.quizzes.find(q => q.id === state.activeQuizId) || state.quizzes[0];
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      modal.classList.remove('hidden');
+
+      const cancelBtn = document.getElementById('confirmCancelBtn');
+      const okBtn = document.getElementById('confirmOkBtn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        cancelBtn.onclick = null;
+        okBtn.onclick = null;
+      };
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    function updateBadges() {
+      const quiz = getActiveQuiz();
+      const count = quiz ? quiz.results.length : 0;
+      const dBadge = document.getElementById('navResultsBadge');
+      const mBadge = document.getElementById('mobileResultsBadge');
+      if (dBadge) dBadge.textContent = count;
+      if (mBadge) {
+        mBadge.textContent = count;
+        mBadge.classList.toggle('hidden', count === 0);
+      }
+    }
+
+    /*************************************************************************
+     * 3. TAB NAVIGATION
+     *************************************************************************/
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-btn-desktop').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 bg-white text-indigo-600 shadow-sm'
+          : 'nav-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-slate-900';
+      });
+
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'nav-btn-mobile relative flex flex-col items-center justify-center gap-1 text-indigo-600 font-semibold text-[11px]'
+          : 'nav-btn-mobile relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium text-[11px]';
+      });
+
+      if (tabName === 'sheet') renderPrintableSheet();
+      if (tabName === 'results') renderResultsTab();
+      if (tabName === 'scan') updateScanBanner();
+    }
+
+    /*************************************************************************
+     * 4. TAB 1: SETUP & ANSWER KEY
+     *************************************************************************/
+    function renderQuizSelectors() {
+      const select = document.getElementById('quizSelect');
+      select.innerHTML = '';
+      state.quizzes.forEach(q => {
+        const opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = `${q.name} (${q.questionCount} Q)`;
+        if (q.id === state.activeQuizId) opt.selected = true;
+        select.appendChild(opt);
+      });
+
+      const active = getActiveQuiz();
+      document.getElementById('quizNameInput').value = active.name;
+      document.getElementById('questionCountSelect').value = String(active.questionCount);
+      updateScanBanner();
+    }
+
+    function renderAnswerKeyGrid() {
+      const quiz = getActiveQuiz();
+      const grid = document.getElementById('answerKeyGrid');
+      grid.innerHTML = '';
+
+      let answeredCount = 0;
+      for (let i = 0; i < quiz.questionCount; i++) {
+        const currentAns = quiz.answerKey[i] || '';
+        if (currentAns) answeredCount++;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-slate-50 border border-slate-200/80';
+
+        const num = document.createElement('span');
+        num.className = 'w-7 text-sm font-bold text-slate-700 tabular-nums';
+        num.textContent = `${i + 1}.`;
+        row.appendChild(num);
+
+        const group = document.createElement('div');
+        group.className = 'flex items-center gap-1.5 sm:gap-2 flex-1 justify-end';
+
+        CHOICES.forEach(choice => {
+          const btn = document.createElement('button');
+          const isSelected = currentAns === choice;
+          btn.type = 'button';
+          btn.className = isSelected
+            ? 'w-9 h-9 rounded-full text-xs font-bold bg-indigo-600 text-white border-2 border-indigo-600 shadow-sm transition active:scale-95'
+            : 'w-9 h-9 rounded-full text-xs font-bold bg-white text-slate-700 border-2 border-slate-300 hover:border-indigo-400 transition active:scale-95';
+          btn.textContent = choice;
+          btn.onclick = () => {
+            quiz.answerKey[i] = isSelected ? '' : choice;
+            saveState();
+            renderAnswerKeyGrid();
+          };
+          group.appendChild(btn);
+        });
+
+        row.appendChild(group);
+        grid.appendChild(row);
+      }
+
+      document.getElementById('keyProgressText').textContent = `${answeredCount} of ${quiz.questionCount} answered`;
+    }
+
+    /*************************************************************************
+     * 5. TAB 2: PRINTABLE SVG ANSWER SHEET
+     *************************************************************************/
+    function renderPrintableSheet() {
+      const quiz = getActiveQuiz();
+      const layout = getSheetLayout(quiz.questionCount);
+      document.getElementById('sheetSubtitle').textContent =
+        `Matched to "${quiz.name}" (${layout.count} Questions, A–E) with 4 corner markers for accurate scanning.`;
+
+      // Outer padding for title/name block + fiducial squares
+      const marginX = 48;
+      const topHeaderSpace = 128;
+      const bottomSpace = 44;
+      const totalW = layout.frameW + marginX * 2;
+      const totalH = layout.frameH + topHeaderSpace + bottomSpace;
+      const markerSize = 26;
+      const fx = marginX;
+      const fy = topHeaderSpace;
+
+      let svgParts = [];
+      svgParts.push(`<svg id="printableSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" style="background:#ffffff; font-family:Inter, Arial, sans-serif;">`);
+
+      // Top Title & Student Name/Date fields
+      svgParts.push(`<text x="${totalW / 2}" y="38" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">${escapeXml(quiz.name)}</text>`);
+      svgParts.push(`<text x="${totalW / 2}" y="58" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">OMR ANSWER SHEET  •  ${layout.count} QUESTIONS (A–E)  •  FILL BUBBLES COMPLETELY</text>`);
+
+      // Student Name & Date Boxes
+      svgParts.push(`<rect x="${fx}" y="72" width="430" height="36" rx="4" fill="none" stroke="#334155" stroke-width="1.4"/>`);
+      svgParts.push(`<text x="${fx + 10}" y="86" font-size="9" font-weight="700" fill="#475569">STUDENT NAME</text>`);
+      svgParts.push(`<rect x="${fx + 448}" y="72" width="252" height="36" rx="4" fill="none" stroke="#334155" stroke-width="1.4"/>`);
+      svgParts.push(`<text x="${fx + 458}" y="86" font-size="9" font-weight="700" fill="#475569">DATE / SECTION</text>`);
+
+      // Subtle guide frame connecting the 4 fiducial markers
+      svgParts.push(`<rect x="${fx}" y="${fy}" width="${layout.frameW}" height="${layout.frameH}" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 4"/>`);
+
+      // 4 Thick Black Corner Alignment Markers (Fiducial Squares)
+      // Centers are EXACTLY at (fx, fy), (fx+frameW, fy), (fx+frameW, fy+frameH), (fx, fy+frameH)
+      const markerCoords = [
+        [fx, fy],
+        [fx + layout.frameW, fy],
+        [fx + layout.frameW, fy + layout.frameH],
+        [fx, fy + layout.frameH]
+      ];
+      markerCoords.forEach(([mx, my]) => {
+        svgParts.push(`<rect x="${mx - markerSize / 2}" y="${my - markerSize / 2}" width="${markerSize}" height="${markerSize}" fill="#000000"/>`);
+      });
+
+      // Column headers (A B C D E)
+      const firstQCol0 = layout.bubbles[0];
+      firstQCol0.choices.forEach(c => {
+        svgParts.push(`<text x="${fx + c.cx}" y="${fy + 42}" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">${c.label}</text>`);
+      });
+
+      if (layout.twoCols) {
+        const firstQCol1 = layout.bubbles.find(b => b.col === 1);
+        if (firstQCol1) {
+          firstQCol1.choices.forEach(c => {
+            svgParts.push(`<text x="${fx + c.cx}" y="${fy + 42}" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">${c.label}</text>`);
+          });
+        }
+        // Subtle vertical divider between columns
+        svgParts.push(`<line x1="${fx + layout.frameW / 2}" y1="${fy + 26}" x2="${fx + layout.frameW / 2}" y2="${fy + layout.frameH - 22}" stroke="#e2e8f0" stroke-width="1.2"/>`);
+      }
+
+      // Draw every question row & A-E bubbles
+      layout.bubbles.forEach(q => {
+        const qNum = q.qIndex + 1;
+        // Alternate light shading for readability
+        if (q.row % 2 === 1) {
+          const bandX = !layout.twoCols ? fx + 100 : (q.col === 0 ? fx + 28 : fx + layout.frameW / 2 + 12);
+          const bandW = !layout.twoCols ? 500 : layout.frameW / 2 - 40;
+          svgParts.push(`<rect x="${bandX}" y="${fy + q.numY - layout.rowHeight / 2 + 2}" width="${bandW}" height="${layout.rowHeight - 4}" rx="4" fill="#f8fafc"/>`);
+        }
+
+        svgParts.push(`<text x="${fx + q.numX}" y="${fy + q.numY + 4}" text-anchor="end" font-size="12" font-weight="700" fill="#0f172a">${qNum}.</text>`);
+
+        q.choices.forEach(c => {
+          svgParts.push(`<circle cx="${fx + c.cx}" cy="${fy + c.cy}" r="${c.r}" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/>`);
+          svgParts.push(`<text x="${fx + c.cx}" y="${fy + c.cy + 3.5}" text-anchor="middle" font-size="9" font-weight="600" fill="#94a3b8">${c.label}</text>`);
+        });
+      });
+
+      svgParts.push(`<text x="${totalW / 2}" y="${totalH - 16}" text-anchor="middle" font-size="9" fill="#64748b">Generated by SnapGrade (100% Free Local OMR) • Keep all 4 black corner squares visible when scanning</text>`);
+      svgParts.push(`</svg>`);
+
+      document.getElementById('printableSheetContainer').innerHTML = svgParts.join('');
+    }
+
+    function escapeXml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /*************************************************************************
+     * 6. TAB 3: IMAGE CAPTURE, CORNER DETECTION, WARP & OMR GRADING
+     *************************************************************************/
+    function updateScanBanner() {
+      const quiz = getActiveQuiz();
+      document.getElementById('scanQuizBanner').innerHTML =
+        `Grading: <strong class="text-slate-800">${escapeXml(quiz.name)}</strong> (${quiz.questionCount} Questions, A–E)`;
+    }
+
+    function handleImageFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => loadImageIntoScanner(img);
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function loadImageIntoScanner(img) {
+      // Resize large mobile camera photos to max 1000px for fast, crash-free mobile processing
+      const maxDim = 1000;
+      let w = img.width;
+      let h = img.height;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) {
+          h = Math.round(h * (maxDim / w));
+          w = maxDim;
+        } else {
+          w = Math.round(w * (maxDim / h));
+          h = maxDim;
+        }
+      }
+
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d');
+      octx.drawImage(img, 0, 0, w, h);
+
+      scanState.image = off;
+      document.getElementById('alignmentCard').classList.remove('hidden');
+      document.getElementById('gradedCard').classList.add('hidden');
+
+      autoDetectCorners();
+      drawCornerCanvas();
+
+      // Scroll smoothly to alignment card
+      document.getElementById('alignmentCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // Attempts to locate the 4 dark corner fiducial squares in each quadrant
+    function autoDetectCorners() {
+      const src = scanState.image;
+      if (!src) return;
+      const w = src.width;
+      const h = src.height;
+      const ctx = src.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, w, h).data;
+
+      // Search each quadrant for the centroid of very dark pixels near corners
+      const findBestInQuad = (x0, y0, x1, y1, fallbackX, fallbackY) => {
+        const step = 4;
+        const darkThreshold = 80;
+        let bestX = fallbackX;
+        let bestY = fallbackY;
+        let bestScore = -1;
+
+        // Score small sliding blocks for darkness density
+        const box = Math.max(12, Math.round(Math.min(w, h) * 0.025));
+        for (let y = y0; y < y1 - box; y += step * 2) {
+          for (let x = x0; x < x1 - box; x += step * 2) {
+            let darkCount = 0;
+            let total = 0;
+            for (let by = y; by < y + box; by += 4) {
+              for (let bx = x; bx < x + box; bx += 4) {
+                const idx = (by * w + bx) * 4;
+                const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+                if (lum < darkThreshold) darkCount++;
+                total++;
+              }
+            }
+            const density = darkCount / (total || 1);
+            if (density > 0.65 && density > bestScore) {
+              bestScore = density;
+              bestX = (x + box / 2) / w;
+              bestY = (y + box / 2) / h;
+            }
+          }
+        }
+        return { x: bestX, y: bestY, found: bestScore > 0.65 };
+      };
+
+      const tl = findBestInQuad(0, 0, Math.floor(w * 0.4), Math.floor(h * 0.45), 0.12, 0.18);
+      const tr = findBestInQuad(Math.floor(w * 0.6), 0, w, Math.floor(h * 0.45), 0.88, 0.18);
+      const br = findBestInQuad(Math.floor(w * 0.6), Math.floor(h * 0.55), w, h, 0.88, 0.88);
+      const bl = findBestInQuad(0, Math.floor(h * 0.55), Math.floor(w * 0.4), h, 0.12, 0.88);
+
+      scanState.corners = [
+        { x: tl.x, y: tl.y },
+        { x: tr.x, y: tr.y },
+        { x: br.x, y: br.y },
+        { x: bl.x, y: bl.y }
+      ];
+
+      const foundCount = [tl, tr, br, bl].filter(c => c.found).length;
+      const statusEl = document.getElementById('autoDetectStatus');
+      if (foundCount === 4) {
+        statusEl.textContent = 'Auto-detected all 4 corners! Verify alignment, then tap "Grade Sheet".';
+        statusEl.className = 'text-xs font-semibold text-emerald-700';
+      } else {
+        statusEl.textContent = `Found ${foundCount}/4 corners automatically. Drag the 4 indigo dots onto the black corner squares, then tap "Grade Sheet".`;
+        statusEl.className = 'text-xs font-medium text-amber-700';
+      }
+    }
+
+    function drawCornerCanvas() {
+      const canvas = document.getElementById('cornerCanvas');
+      const src = scanState.image;
+      if (!src) return;
+
+      canvas.width = src.width;
+      canvas.height = src.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(src, 0, 0);
+
+      const pts = scanState.corners.map(c => ({ x: c.x * src.width, y: c.y * src.height }));
+
+      // Semi-transparent polygon connecting the 4 corners
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = Math.max(2, src.width * 0.004);
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw draggable corner handles
+      const handleR = Math.max(14, src.width * 0.022);
+      const labels = ['TL', 'TR', 'BR', 'BL'];
+      pts.forEach((p, idx) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, handleR, 0, Math.PI * 2);
+        ctx.fillStyle = scanState.draggingIndex === idx ? '#4338ca' : 'rgba(79, 70, 229, 0.85)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.round(handleR * 0.72)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labels[idx], p.x, p.y);
+      });
+    }
+
+    // Pointer/Touch dragging for the 4 corner handles
+    function setupCornerDragging() {
+      const canvas = document.getElementById('cornerCanvas');
+
+      const getNormPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0.01, Math.min(0.99, (clientX - rect.left) / rect.width)),
+          y: Math.max(0.01, Math.min(0.99, (clientY - rect.top) / rect.height))
+        };
+      };
+
+      const onDown = (e) => {
+        if (!scanState.image) return;
+        const pos = getNormPos(e);
+        let bestIdx = -1;
+        let bestDist = 0.09; // generous touch hit target
+        scanState.corners.forEach((c, i) => {
+          const d = Math.hypot(c.x - pos.x, c.y - pos.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        });
+        if (bestIdx !== -1) {
+          scanState.draggingIndex = bestIdx;
+          if (e.cancelable) e.preventDefault();
+          drawCornerCanvas();
+        }
+      };
+
+      const onMove = (e) => {
+        if (scanState.draggingIndex === -1) return;
+        const pos = getNormPos(e);
+        scanState.corners[scanState.draggingIndex] = pos;
+        if (e.cancelable) e.preventDefault();
+        drawCornerCanvas();
+      };
+
+      const onUp = () => {
+        if (scanState.draggingIndex !== -1) {
+          scanState.draggingIndex = -1;
+          drawCornerCanvas();
+        }
+      };
+
+      canvas.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      canvas.addEventListener('touchstart', onDown, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    }
+
+    // Pure-JS Bilinear Quadrilateral Warp (Zero dependencies, works offline everywhere)
+    function warpAndGradeSheet() {
+      const src = scanState.image;
+      if (!src) return;
+
+      const quiz = getActiveQuiz();
+      const layout = getSheetLayout(quiz.questionCount);
+
+      const dstW = layout.frameW;
+      const dstH = layout.frameH;
+
+      const warped = document.createElement('canvas');
+      warped.width = dstW;
+      warped.height = dstH;
+      const wCtx = warped.getContext('2d');
+      const dstImg = wCtx.createImageData(dstW, dstH);
+
+      const sW = src.width;
+      const sH = src.height;
+      const sData = src.getContext('2d').getImageData(0, 0, sW, sH).data;
+
+      // Quad corners in source pixel space: TL, TR, BR, BL
+      const p0 = { x: scanState.corners[0].x * sW, y: scanState.corners[0].y * sH };
+      const p1 = { x: scanState.corners[1].x * sW, y: scanState.corners[1].y * sH };
+      const p2 = { x: scanState.corners[2].x * sW, y: scanState.corners[2].y * sH };
+      const p3 = { x: scanState.corners[3].x * sW, y: scanState.corners[3].y * sH };
+
+      const dData = dstImg.data;
+      for (let y = 0; y < dstH; y++) {
+        const v = y / (dstH - 1);
+        for (let x = 0; x < dstW; x++) {
+          const u = x / (dstW - 1);
+
+          // Bilinear interpolation of source coordinates inside the 4 corner dots
+          const sx = (1 - u) * (1 - v) * p0.x + u * (1 - v) * p1.x + u * v * p2.x + (1 - u) * v * p3.x;
+          const sy = (1 - u) * (1 - v) * p0.y + u * (1 - v) * p1.y + u * v * p2.y + (1 - u) * v * p3.y;
+
+          const ix = Math.max(0, Math.min(sW - 1, Math.round(sx)));
+          const iy = Math.max(0, Math.min(sH - 1, Math.round(sy)));
+
+          const sIdx = (iy * sW + ix) * 4;
+          const dIdx = (y * dstW + x) * 4;
+          dData[dIdx] = sData[sIdx];
+          dData[dIdx + 1] = sData[sIdx + 1];
+          dData[dIdx + 2] = sData[sIdx + 2];
+          dData[dIdx + 3] = 255;
+        }
+      }
+
+      wCtx.putImageData(dstImg, 0, 0);
+      scanState.warpedCanvas = warped;
+
+      evaluateBubbles(layout);
+      renderGradedResults();
+      document.getElementById('gradedCard').classList.remove('hidden');
+      document.getElementById('gradedCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function evaluateBubbles(layout) {
+      const warped = scanState.warpedCanvas;
+      if (!warped) return;
+      const ctx = warped.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, warped.width, warped.height).data;
+      const w = warped.width;
+      const h = warped.height;
+
+      // Sensitivity slider: higher % requires darker mark
+      const sensitivity = Number(document.getElementById('sensitivitySlider').value) / 100;
+      const thresholdDensity = sensitivity; // e.g. 0.42
+
+      // Compute average background brightness for adaptive thresholding
+      let sumLum = 0;
+      let countLum = 0;
+      for (let i = 0; i < imgData.length; i += 64) {
+        sumLum += 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+        countLum++;
+      }
+      const avgPaperLum = sumLum / (countLum || 1);
+      const darkCutoff = Math.max(75, avgPaperLum * 0.68);
+
+      const detected = [];
+      const densities = [];
+
+      layout.bubbles.forEach(q => {
+        const rowDensities = [];
+        const markedIndices = [];
+
+        q.choices.forEach((c, cIdx) => {
+          // Sample inner 70% of bubble radius to avoid counting printed circle border
+          const sampleR = c.r * 0.68;
+          let dark = 0;
+          let total = 0;
+          const xMin = Math.max(0, Math.floor(c.cx - sampleR));
+          const xMax = Math.min(w - 1, Math.ceil(c.cx + sampleR));
+          const yMin = Math.max(0, Math.floor(c.cy - sampleR));
+          const yMax = Math.min(h - 1, Math.ceil(c.cy + sampleR));
+
+          for (let py = yMin; py <= yMax; py++) {
+            for (let px = xMin; px <= xMax; px++) {
+              if (Math.hypot(px - c.cx, py - c.cy) <= sampleR) {
+                const idx = (py * w + px) * 4;
+                const lum = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+                if (lum < darkCutoff) dark++;
+                total++;
+              }
+            }
+          }
+
+          const density = dark / (total || 1);
+          rowDensities.push(density);
+          if (density >= thresholdDensity) markedIndices.push(cIdx);
+        });
+
+        densities.push(rowDensities);
+        if (markedIndices.length === 1) {
+          detected.push(CHOICES[markedIndices[0]]);
+        } else if (markedIndices.length > 1) {
+          detected.push('MULTI');
+        } else {
+          detected.push('');
+        }
+      });
+
+      scanState.detectedAnswers = detected;
+      scanState.bubbleDensities = densities;
+    }
+
+    function renderGradedResults() {
+      const quiz = getActiveQuiz();
+      const layout = getSheetLayout(quiz.questionCount);
+      const total = quiz.questionCount;
+      let correct = 0;
+      let wrong = 0;
+      let blankMulti = 0;
+
+      // 1. Draw warped overlay canvas with green/red/amber circles
+      const ov = document.getElementById('overlayCanvas');
+      const warped = scanState.warpedCanvas;
+      if (warped) {
+        ov.width = warped.width;
+        ov.height = warped.height;
+        const ctx = ov.getContext('2d');
+        ctx.drawImage(warped, 0, 0);
+
+        layout.bubbles.forEach((q, idx) => {
+          const det = scanState.detectedAnswers[idx];
+          const key = quiz.answerKey[idx] || '';
+
+          q.choices.forEach(c => {
+            if (det === c.label && det === key) {
+              // Correct mark -> GREEN
+              ctx.strokeStyle = '#10b981';
+              ctx.lineWidth = 4;
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+              ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r + 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            } else if (det === c.label && det !== key) {
+              // Wrong mark -> RED
+              ctx.strokeStyle = '#ef4444';
+              ctx.lineWidth = 4;
+              ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+              ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r + 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            } else if ((det === '' || det === 'MULTI') && c.label === key) {
+              // Blank/Multi highlight on correct key -> AMBER
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = 3;
+              ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r + 3, 0, Math.PI * 2); ctx.stroke();
+            }
+          });
+        });
+      }
+
+      // 2. Render manual override list
+      const list = document.getElementById('overrideList');
+      list.innerHTML = '';
+
+      for (let i = 0; i < total; i++) {
+        const det = scanState.detectedAnswers[i];
+        const key = quiz.answerKey[i] || '';
+        let status = 'blank';
+        if (det === 'MULTI' || det === '') {
+          blankMulti++;
+          status = 'amber';
+        } else if (det === key) {
+          correct++;
+          status = 'green';
+        } else {
+          wrong++;
+          status = 'red';
+        }
+
+        const badgeColor =
+          status === 'green' ? 'bg-emerald-50 border-emerald-200' :
+          status === 'red' ? 'bg-rose-50 border-rose-200' :
+          'bg-amber-50 border-amber-200';
+
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${badgeColor}`;
+
+        const info = document.createElement('div');
+        info.className = 'flex items-center gap-2 min-w-[78px]';
+        info.innerHTML = `<span class="text-xs font-bold text-slate-800">${i + 1}.</span><span class="text-[10px] font-semibold text-slate-500">Key: ${key || '—'}</span>`;
+        row.appendChild(info);
+
+        const group = document.createElement('div');
+        group.className = 'flex items-center gap-1';
+
+        CHOICES.forEach(c => {
+          const b = document.createElement('button');
+          const active = det === c;
+          b.type = 'button';
+          b.className = active
+            ? (c === key ? 'w-7 h-7 rounded-full text-[11px] font-bold bg-emerald-600 text-white' : 'w-7 h-7 rounded-full text-[11px] font-bold bg-rose-600 text-white')
+            : 'w-7 h-7 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:border-indigo-400';
+          b.textContent = c;
+          b.onclick = () => {
+            scanState.detectedAnswers[i] = active ? '' : c;
+            renderGradedResults();
+          };
+          group.appendChild(b);
+        });
+
+        row.appendChild(group);
+        list.appendChild(row);
+      }
+
+      // 3. Update Score Banner
+      const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+      document.getElementById('scoreFractionText').textContent = `${correct} / ${total}`;
+      document.getElementById('scorePercentText').textContent = `${pct}%`;
+      document.getElementById('scoreSummaryBreakdown').textContent = `${correct} Correct • ${wrong} Wrong • ${blankMulti} Blank/Multi`;
+
+      const scoreBadge = document.getElementById('scoreBadge');
+      const scorePctEl = document.getElementById('scorePercentText');
+      if (pct >= 75) {
+        scoreBadge.className = 'w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0';
+        scorePctEl.className = 'text-xl font-extrabold text-emerald-700';
+      } else if (pct >= 50) {
+        scoreBadge.className = 'w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0';
+        scorePctEl.className = 'text-xl font-extrabold text-amber-700';
+      } else {
+        scoreBadge.className = 'w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center shrink-0';
+        scorePctEl.className = 'text-xl font-extrabold text-rose-700';
+      }
+    }
+
+    /*************************************************************************
+     * 7. TAB 4: RESULTS TABLE, STATS & CSV EXPORT
+     *************************************************************************/
+    function renderResultsTab() {
+      const quiz = getActiveQuiz();
+      document.getElementById('resultsQuizSubtitle').innerHTML =
+        `Showing graded sheets for: <strong class="text-slate-800">${escapeXml(quiz.name)}</strong>`;
+
+      const results = quiz.results || [];
+      const tbody = document.getElementById('resultsTableBody');
+      const empty = document.getElementById('resultsEmptyState');
+      tbody.innerHTML = '';
+
+      if (results.length === 0) {
+        empty.classList.remove('hidden');
+        document.getElementById('statTotal').textContent = '0';
+        document.getElementById('statAvg').textContent = '—';
+        document.getElementById('statHigh').textContent = '—';
+        document.getElementById('statLow').textContent = '—';
+        return;
+      }
+
+      empty.classList.add('hidden');
+      const pcts = results.map(r => r.percentage);
+      const avg = Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
+      document.getElementById('statTotal').textContent = results.length;
+      document.getElementById('statAvg').textContent = `${avg}%`;
+      document.getElementById('statHigh').textContent = `${Math.max(...pcts)}%`;
+      document.getElementById('statLow').textContent = `${Math.min(...pcts)}%`;
+
+      results.slice().reverse().forEach(r => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        const pillColor = r.percentage >= 75 ? 'bg-emerald-50 text-emerald-700' : r.percentage >= 50 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700';
+
+        tr.innerHTML = `
+          <td class="px-4 py-3 font-semibold text-slate-900">${escapeXml(r.studentName)}</td>
+          <td class="px-4 py-3 font-bold text-slate-700">${r.score} / ${r.total}</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-bold ${pillColor}">${r.percentage}%</span></td>
+          <td class="px-4 py-3 text-xs text-slate-500 hidden sm:table-cell">${escapeXml(r.timestamp)}</td>
+          <td class="px-4 py-3 text-right">
+            <button data-del-id="${r.id}" class="del-result-btn px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('.del-result-btn').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.delId;
+          quiz.results = quiz.results.filter(r => r.id !== id);
+          saveState();
+          renderResultsTab();
+          showToast('Result deleted', 'info');
+        };
+      });
+    }
+
+    function exportResultsCsv() {
+      const quiz = getActiveQuiz();
+      const results = quiz.results || [];
+      if (results.length === 0) {
+        showToast('No results to export yet.', 'error');
+        return;
+      }
+
+      const headers = ['Quiz Name', 'Student Name', 'Score', 'Total Questions', 'Percentage (%)', 'Timestamp'];
+      const rows = results.map(r => [
+        `"${String(quiz.name).replace(/"/g, '""')}"`,
+        `"${String(r.studentName).replace(/"/g, '""')}"`,
+        r.score,
+        r.total,
+        r.percentage,
+        `"${r.timestamp}"`
+      ]);
+
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${quiz.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_results.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('CSV downloaded!', 'success');
+    }
+
+    /*************************************************************************
+     * 8. LIVE CAMERA SUPPORT
+     *************************************************************************/
+    async function startLiveCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        scanState.liveStream = stream;
+        const video = document.getElementById('liveVideo');
+        video.srcObject = stream;
+        document.getElementById('liveCamContainer').classList.remove('hidden');
+      } catch (err) {
+        showToast('Camera unavailable. Use "Take Photo / Upload" instead.', 'error');
+      }
+    }
+
+    function stopLiveCamera() {
+      if (scanState.liveStream) {
+        scanState.liveStream.getTracks().forEach(t => t.stop());
+        scanState.liveStream = null;
+      }
+      document.getElementById('liveCamContainer').classList.add('hidden');
+    }
+
+    /*************************************************************************
+     * 9. INITIALIZATION & EVENT WIRING
+     *************************************************************************/
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderQuizSelectors();
+      renderAnswerKeyGrid();
+      renderPrintableSheet();
+      updateBadges();
+      setupCornerDragging();
+
+      // Nav tab buttons
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Quiz switcher
+      document.getElementById('quizSelect').addEventListener('change', (e) => {
+        state.activeQuizId = e.target.value;
+        saveState();
+        renderQuizSelectors();
+        renderAnswerKeyGrid();
+        renderPrintableSheet();
+        renderResultsTab();
+      });
+
+      // Quiz name edit
+      document.getElementById('quizNameInput').addEventListener('input', (e) => {
+        const quiz = getActiveQuiz();
+        quiz.name = e.target.value || 'Untitled Quiz';
+        saveState();
+        const opt = document.querySelector(`#quizSelect option[value="${quiz.id}"]`);
+        if (opt) opt.textContent = `${quiz.name} (${quiz.questionCount} Q)`;
+        updateScanBanner();
+      });
+
+      // Question count change
+      document.getElementById('questionCountSelect').addEventListener('change', (e) => {
+        const newCount = Number(e.target.value);
+        if (!VALID_COUNTS.includes(newCount)) return;
+        const quiz = getActiveQuiz();
+        quiz.questionCount = newCount;
+        // Resize key array preserving existing answers
+        const newKey = Array(newCount).fill('');
+        for (let i = 0; i < Math.min(quiz.answerKey.length, newCount); i++) {
+          newKey[i] = quiz.answerKey[i];
+        }
+        quiz.answerKey = newKey;
+        saveState();
+        renderQuizSelectors();
+        renderAnswerKeyGrid();
+        renderPrintableSheet();
+        showToast(`Updated to ${newCount} questions`, 'info');
+      });
+
+      // New quiz button
+      document.getElementById('newQuizBtn').addEventListener('click', () => {
+        const id = 'quiz-' + Date.now();
+        const num = state.quizzes.length + 1;
+        state.quizzes.push({
+          id,
+          name: `Quiz ${num}`,
+          questionCount: 20,
+          answerKey: Array(20).fill(''),
+          results: []
+        });
+        state.activeQuizId = id;
+        saveState();
+        renderQuizSelectors();
+        renderAnswerKeyGrid();
+        showToast('New quiz created!', 'success');
+      });
+
+      // Delete quiz button
+      document.getElementById('deleteQuizBtn').addEventListener('click', () => {
+        if (state.quizzes.length <= 1) {
+          showToast('Keep at least one quiz.', 'error');
+          return;
+        }
+        const quiz = getActiveQuiz();
+        showConfirm('Delete Quiz?', `Delete "${quiz.name}" and all its graded results?`, () => {
+          state.quizzes = state.quizzes.filter(q => q.id !== quiz.id);
+          state.activeQuizId = state.quizzes[0].id;
+          saveState();
+          renderQuizSelectors();
+          renderAnswerKeyGrid();
+          renderResultsTab();
+          showToast('Quiz deleted.', 'info');
+        });
+      });
+
+      // Sample key / Clear key
+      document.getElementById('randomKeyBtn').addEventListener('click', () => {
+        const quiz = getActiveQuiz();
+        quiz.answerKey = Array(quiz.questionCount).fill('').map(() => CHOICES[Math.floor(Math.random() * 5)]);
+        saveState();
+        renderAnswerKeyGrid();
+        showToast('Sample answer key filled', 'success');
+      });
+
+      document.getElementById('clearKeyBtn').addEventListener('click', () => {
+        const quiz = getActiveQuiz();
+        quiz.answerKey = Array(quiz.questionCount).fill('');
+        saveState();
+        renderAnswerKeyGrid();
+        showToast('Answer key cleared', 'info');
+      });
+
+      // Print / Download SVG buttons
+      document.getElementById('printSheetBtn').addEventListener('click', () => {
+        renderPrintableSheet();
+        window.print();
+      });
+
+      document.getElementById('downloadSvgBtn').addEventListener('click', () => {
+        const svgEl = document.getElementById('printableSvg');
+        if (!svgEl) return;
+        const blob = new Blob([svgEl.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${getActiveQuiz().name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_sheet.svg`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // Scan tab file upload
+      document.getElementById('photoFileInput').addEventListener('change', (e) => {
+        handleImageFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // Live camera controls
+      document.getElementById('toggleLiveCamBtn').addEventListener('click', () => {
+        if (scanState.liveStream) stopLiveCamera();
+        else startLiveCamera();
+      });
+      document.getElementById('closeLiveCamBtn').addEventListener('click', stopLiveCamera);
+      document.getElementById('captureLiveBtn').addEventListener('click', () => {
+        const video = document.getElementById('liveVideo');
+        if (!video.videoWidth) return;
+        const cap = document.createElement('canvas');
+        cap.width = video.videoWidth;
+        cap.height = video.videoHeight;
+        cap.getContext('2d').drawImage(video, 0, 0);
+        stopLiveCamera();
+        loadImageIntoScanner(cap);
+      });
+
+      // Auto-detect & Grade buttons
+      document.getElementById('autoDetectBtn').addEventListener('click', () => {
+        autoDetectCorners();
+        drawCornerCanvas();
+      });
+      document.getElementById('gradeSheetBtn').addEventListener('click', warpAndGradeSheet);
+
+      // Sensitivity slider live update
+      document.getElementById('sensitivitySlider').addEventListener('input', (e) => {
+        document.getElementById('sensitivityValue').textContent = `${e.target.value}%`;
+        if (scanState.warpedCanvas) {
+          evaluateBubbles(getSheetLayout(getActiveQuiz().questionCount));
+          renderGradedResults();
+        }
+      });
+
+      // Save result to localStorage
+      document.getElementById('saveResultBtn').addEventListener('click', () => {
+        const quiz = getActiveQuiz();
+        const total = quiz.questionCount;
+        let correct = 0;
+        for (let i = 0; i < total; i++) {
+          if (scanState.detectedAnswers[i] && scanState.detectedAnswers[i] === quiz.answerKey[i]) correct++;
+        }
+        const studentName = document.getElementById('studentNameInput').value.trim() || `Student ${quiz.results.length + 1}`;
+        quiz.results.push({
+          id: 'res-' + Date.now(),
+          studentName,
+          score: correct,
+          total,
+          percentage: Math.round((correct / total) * 100),
+          timestamp: new Date().toLocaleString()
+        });
+        saveState();
+        document.getElementById('studentNameInput').value = '';
+        showToast(`Saved ${studentName}: ${correct}/${total}`, 'success');
+      });
+
+      // CSV Export
+      document.getElementById('exportCsvBtn').addEventListener('click', exportResultsCsv);
+    });
+  </script>
+</body>
+</html>
